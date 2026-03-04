@@ -13,8 +13,11 @@
   - [[#automatic-package-update][Automatic package update]]
 - [[#editing-configuration][Editing Configuration]]
 - [[#completion-and-navigation][Completion and Navigation]]
-  - [[#ivy][Ivy]]
-  - [[#counsel][Counsel]]
+  - [[#vertico][Vertico]]
+  - [[#orderless][Orderless]]
+  - [[#marginalia][Marginalia]]
+  - [[#consult][Consult]]
+  - [[#embark][Embark]]
   - [[#which-key][Which Key]]
   - [[#helpful][Helpful]]
 - [[#appearance][Appearance]]
@@ -40,9 +43,7 @@
   - [[#version-control][Version Control]]
   - [[#language-server-eglot][Language Server (Eglot)]]
   - [[#breadcrumbs][Breadcrumbs]]
-  - [[#treemacs][Treemacs]]
-  - [[#direnv][Direnv]]
-  - [[#completion-company][Completion (Company)]]
+  - [[#completion-corfu][Completion (Corfu)]]
   - [[#commenting][Commenting]]
   - [[#file-management][File management]]
   - [[#bracket-completion][Bracket completion]]
@@ -55,7 +56,6 @@
 #+begin_src emacs-lisp
   (setq inhibit-startup-message t)
   (setq native-comp-async-report-warnings-errors nil)
-
 
   ;; Move customization variables to a separate file and load it
   (setq custom-file (locate-user-emacs-file "custom-vars.el"))
@@ -95,7 +95,7 @@
 #+begin_src emacs-lisp
   ;; The default is 800 kilobytes.  Measured in bytes.
   (setq gc-cons-threshold (* 50 1000 1000))
-  
+
   (defun my/display-startup-time ()
     (message "Emacs loaded in %s with %d garbage collections."
              (format "%.2f seconds"
@@ -154,22 +154,26 @@
 
 #+begin_src emacs-lisp
 
-  ;; Initialize package sources
   (require 'package)
 
-  (setq package-archives '(("melpa" . "https://melpa.org/packages/")
-                           ("org" . "https://orgmode.org/elpa/")
-                           ("elpa" . "https://elpa.gnu.org/packages/")))
+  (setq package-archives
+        '(("melpa" . "https://melpa.org/packages/")
+          ("org"   . "https://orgmode.org/elpa/")
+          ("elpa"  . "https://elpa.gnu.org/packages/")))
+
+  ;; Prevent package.el from loading packages twice
+  (setq package-enable-at-startup nil)
 
   (package-initialize)
-  (unless package-archive-contents
-   (package-refresh-contents))
 
-  ;; Initialize use-package on non-Linux platforms
+  ;; Install use-package if not present
   (unless (package-installed-p 'use-package)
-     (package-install 'use-package))
+    (package-refresh-contents)
+    (package-install 'use-package))
 
   (require 'use-package)
+
+  ;; Automatically install missing packages
   (setq use-package-always-ensure t)
 
 #+end_src
@@ -203,49 +207,84 @@
 
 * Completion and Navigation
 
-** Ivy
+** Vertico
+
+Vertico provides the vertical minibuffer completion UI, replacing =ivy-mode=.
+It is a thin layer on top of Emacs's built-in =completing-read= so it works
+with anything that already uses standard Emacs completion (xref, project.el,
+eglot, etc.) with zero extra glue code.
 
 #+begin_src emacs-lisp
 
-    (use-package ivy
-      :diminish
-      :init
-      (ivy-mode 1)
-      :bind (("C-s" . swiper)
-             :map ivy-minibuffer-map
-             ("TAB" . ivy-alt-done)	
-             ("C-l" . ivy-alt-done)
-             ("C-j" . ivy-next-line)
-             ("C-k" . ivy-previous-line)
-             :map ivy-switch-buffer-map
-             ("C-k" . ivy-previous-line)
-             ("C-l" . ivy-done)
-             ("C-d" . ivy-switch-buffer-kill)
-             :map ivy-reverse-i-search-map
-             ("C-k" . ivy-previous-line)
-             ("C-d" . ivy-reverse-i-search-kill))
-       :config (setq ivy-re-builders-alist
-               '((counsel-M-x . ivy--regex-ignore-order)
-                (t . ivy--regex-plus))))
-
-    (use-package ivy-rich
-      :after ivy
-      :init
-      (ivy-rich-mode 1))
+  (use-package vertico
+    :init
+    (vertico-mode 1)
+    :custom
+    (vertico-cycle t))          ; Wrap around at top/bottom
 
 #+end_src
 
-** Counsel
+** Orderless
+
+Orderless provides space-separated fuzzy matching for all completing-read
+calls. Typing =find py= will match =counsel-find-file= equivalents, etc.
 
 #+begin_src emacs-lisp
 
-  (use-package counsel
-    :after ivy
-    :bind (("M-x" . counsel-M-x)
-           ("C-x C-f" . counsel-find-file)
-           ("C-x b" . counsel-switch-buffer)
-           :map minibuffer-local-map
-           ("C-r" . 'counsel-minibuffer-history)))
+  (use-package orderless
+    :custom
+    (completion-styles '(orderless basic))
+    (completion-category-overrides '((file (styles basic partial-completion)))))
+
+#+end_src
+
+** Marginalia
+
+Marginalia adds helpful annotations (docstrings, file sizes, key bindings) to
+minibuffer candidates, replacing =ivy-rich=.
+
+#+begin_src emacs-lisp
+
+  (use-package marginalia
+    :init
+    (marginalia-mode 1))
+
+#+end_src
+
+** Consult
+
+Consult provides enhanced search and navigation commands, replacing the parts
+of Counsel that were actually useful (find-file, switch-buffer, ripgrep, etc.).
+
+#+begin_src emacs-lisp
+
+  (use-package consult
+    :bind (("C-s"     . consult-line)           ; was swiper
+           ("C-x b"   . consult-buffer)         ; was counsel-switch-buffer
+           ("C-x C-f" . find-file)              ; keep built-in; consult-find is opt-in
+           ("M-x"     . execute-extended-command) ; keep built-in
+           ("M-y"     . consult-yank-pop))
+    :custom
+    (consult-preview-key "M-."))                ; Preview on demand, not automatically
+
+#+end_src
+
+** Embark
+
+Embark lets you act on any minibuffer candidate or thing-at-point (open in
+dired, copy, describe, grep, etc.). Think of it as a right-click context menu
+for the minibuffer and the buffer itself.
+
+#+begin_src emacs-lisp
+
+  (use-package embark
+    :bind (("C-."   . embark-act)
+           ("C-;"   . embark-dwim)
+           ("C-h B" . embark-bindings)))   ; Better describe-bindings
+
+  (use-package embark-consult
+    :after (embark consult)
+    :hook (embark-collect-mode . consult-preview-at-point-mode))
 
 #+end_src
 
@@ -254,11 +293,11 @@
 #+begin_src emacs-lisp
 
   (use-package which-key
-       :defer 0 
-       :diminish which-key-mode
-       :config
-       (which-key-mode)
-       (setq which-key-idle-delay 0.3))
+    :defer 0
+    :diminish which-key-mode
+    :config
+    (which-key-mode)
+    (setq which-key-idle-delay 0.3))
 
 #+end_src
 
@@ -267,14 +306,10 @@
 #+begin_src emacs-lisp
 
   (use-package helpful
-    :after counsel
-    :custom
-    (counsel-describe-function-function #'helpful-callable)
-    (counsel-describe-variable-function #'helpful-variable)
     :bind
-    ([remap describe-function] . counsel-describe-function)
+    ([remap describe-function] . helpful-callable)
     ([remap describe-command]  . helpful-command)
-    ([remap describe-variable] . counsel-describe-variable)
+    ([remap describe-variable] . helpful-variable)
     ([remap describe-key]      . helpful-key))
 
 #+end_src
@@ -285,7 +320,7 @@
 
 #+begin_src emacs-lisp
 
-  (use-package all-the-icons)
+  (use-package nerd-icons)
 
 #+end_src
 
@@ -360,23 +395,23 @@
   (use-package evil-nerd-commenter)
 
   (use-package general
-      :config
-      ;; Make General work with Evil
-      (general-evil-setup t)
+    :config
+    ;; Make General work with Evil
+    (general-evil-setup t)
 
-      ;; Define leader key
-      (general-create-definer my/leader-keys
+    ;; Define leader key
+    (general-create-definer my/leader-keys
       :states '(normal visual motion emacs)
       :keymaps 'override
       :prefix "SPC")
 
-      ;; Leader bindings
-      (my/leader-keys
+    ;; Leader bindings
+    (my/leader-keys
 
       ;; Files
       "f"  '(:ignore t :which-key "files")
-      "ff" '(counsel-find-file :which-key "find file")
-      "fb" '(counsel-switch-buffer :which-key "find buffer")
+      "ff" '(find-file :which-key "find file")
+      "fb" '(consult-buffer :which-key "find buffer")
       "fde" '(lambda () (interactive) (find-file (expand-file-name "~/.config/emacs/Emacs.org")))
 
       ;; Buffer management
@@ -389,11 +424,10 @@
 
       ;; Toggles
       "t"  '(:ignore t :which-key "toggles")
-      "tt" '(counsel-load-theme :which-key "choose theme")
+      "tt" '(consult-theme :which-key "choose theme")
 
       ;; Terminal
       "o"  '(:ignore t :which-key "open")
-      ;"ot" '(vterm :which-key "vterm terminal")
       "ot" '(multi-vterm :which-key "new vterm")
       "op" '(multi-vterm-project :which-key "vterm in project")
 
@@ -406,7 +440,7 @@
       "lD" '(xref-find-references :which-key "find references")
 
       ;; Dired
-      "e" '(dired-jump :which key "explorer")
+      "e" '(dired-jump :which-key "explorer")
 
       ;; SmartBrackets
       "s" '(:ignore t :which-key "wrap")
@@ -480,9 +514,9 @@
            (org-mode . my/org-font-scale))
     :config
     (setq org-ellipsis " ▾"
-            org-hide-emphasis-markers t
-            org-edit-src-content-indentation 2  ; Indentation inside source blocks
-            org-src-preserve-indentation nil)   ; Let org-mode manage indentation
+          org-hide-emphasis-markers t
+          org-edit-src-content-indentation 2   ; Indentation inside source blocks
+          org-src-preserve-indentation nil)    ; Let org-mode manage indentation
     (my/org-font-setup))
 
 #+end_src
@@ -530,8 +564,8 @@
 
   (with-eval-after-load 'org
     (org-babel-do-load-languages
-        'org-babel-load-languages
-        '((emacs-lisp . t)
+      'org-babel-load-languages
+      '((emacs-lisp . t)
         (python . t)))
 
     (push '("conf-unix" . conf-unix) org-src-lang-modes))
@@ -575,13 +609,19 @@
 #+begin_src emacs-lisp
 
   (use-package magit
-    :commands magit-status 
+    :commands magit-status
     :custom
-   (magit-display-buffer-function #'magit-display-buffer-same-window-except-diff-v1))
+    (magit-display-buffer-function #'magit-display-buffer-same-window-except-diff-v1))
 
 #+end_src
 
 ** Language Server (Eglot)
+
+Eglot is built into Emacs 29+ and handles LSP for all languages. To add a new
+language you just need to:
+1. Install the language server (e.g. =pyright=, =clangd=, =typescript-language-server=).
+2. Add a =:hook (your-mode . eglot-ensure)= in the language section below.
+   Eglot already knows the server mapping for the most popular languages.
 
 #+begin_src emacs-lisp
 
@@ -594,9 +634,32 @@
     ;; Shutdown server when last buffer is closed
     (setq eglot-autoshutdown t))
 
+  ;; Silence minibuffer Eldoc
+  (setq eldoc-display-functions '(eldoc-display-in-buffer))
+  (setq eldoc-idle-delay 0.5)
+
+  ;; Optional: floating popup docs
+  (use-package eldoc-box
+    :after eldoc
+    :hook (eglot-managed-mode . eldoc-box-hover-mode))
+
 #+end_src
 
 *** Python
+
+The old workflow required manually creating a =.envrc= file and running
+=direnv allow= every time you set up a new project. Instead, =pyvenv-auto=
+watches for a =.venv= directory (or a =.python-version= file) in the project
+root and activates it automatically the moment you open any file in that
+project. No extra steps — just create your venv and open a file.
+
+Quick setup for a new Python project:
+: python -m venv .venv
+: # open any .py file in Emacs — the venv is activated automatically
+
+=direnv= has been removed. If you specifically need per-project shell
+environment variables beyond the Python venv (e.g. =DATABASE_URL=), you can
+add =envrc= back later.
 
 #+begin_src emacs-lisp
 
@@ -606,12 +669,23 @@
     :config
     (setq python-indent-offset 4))
 
+  ;; Automatically activate the project's .venv when opening a Python file.
+  (use-package pyvenv-auto
+    :hook (python-mode . pyvenv-auto-run)
+    :config
+    (add-hook 'pyvenv-post-activate-hooks #'eglot-ensure))
+  
   ;; Python formatting with black
   (use-package python-black
     :demand t
     :after python
     :custom
     (python-black-extra-args '("--target-version" "py312")))
+
+  (with-eval-after-load 'python
+    (my/leader-keys
+      :keymaps 'python-mode-map
+      "pf" '(python-black-buffer :which-key "format buffer (black)")))
 
 #+end_src
 
@@ -627,72 +701,84 @@
 
 #+end_src
 
+*** Adding More Languages
+
+To add any other language (C++, C#, Kotlin, Go, Ruby, etc.) the pattern is
+always the same: install the language server on your system, then add a small
+use-package block here. Examples are provided but commented out so nothing
+installs unless you need it.
+
+#+begin_src emacs-lisp
+
+  ;; C / C++ — uses clangd (install: apt/brew install clangd)
+  ;; (use-package c-mode
+  ;;   :ensure nil
+  ;;   :hook (c-mode   . eglot-ensure)
+  ;;         (c++-mode . eglot-ensure))
+
+  ;; Go — uses gopls (install: go install golang.org/x/tools/gopls@latest)
+  ;; (use-package go-mode
+  ;;   :hook (go-mode . eglot-ensure))
+
+  ;; Rust — uses rust-analyzer (install: rustup component add rust-analyzer)
+  ;; (use-package rust-mode
+  ;;   :hook (rust-mode . eglot-ensure))
+
+  ;; Ruby — uses solargraph (install: gem install solargraph)
+  ;; (use-package ruby-mode
+  ;;   :ensure nil
+  ;;   :hook (ruby-mode . eglot-ensure))
+
+  ;; C# — uses OmniSharp or csharp-ls (install: dotnet tool install -g csharp-ls)
+  ;; (use-package csharp-mode
+  ;;   :ensure nil   ; built-in from Emacs 29
+  ;;   :hook (csharp-mode . eglot-ensure))
+
+  ;; Kotlin — uses kotlin-language-server (https://github.com/fwcd/kotlin-language-server)
+  ;; (use-package kotlin-mode
+  ;;   :hook (kotlin-mode . eglot-ensure))
+
+#+end_src
 
 ** Breadcrumbs
 
 #+begin_src emacs-lisp
 
-(use-package breadcrumb
-  :hook (prog-mode . breadcrumb-mode))
-  
-#+end_src
-
-** Treemacs
-
-#+begin_src emacs-lisp
-
-  (use-package treemacs
-    :ensure t
-    :defer t
-    :config
-    ;; Follow current file
-    (treemacs-follow-mode t)
-
-    ;; Automatically switch projects
-    (treemacs-project-follow-mode t)
-
-    ;; Clean UI defaults
-    (setq treemacs-is-never-other-window t
-          treemacs-width 30))
-
-  (use-package treemacs-evil
-    :after (treemacs evil)
-    :ensure t)
-  
-#+end_src
-
-** Direnv
-
-- To use the .venv automatically, first you must create *.envrc* with
-  =echo 'source .venv/bin/activate' > .envrc=
-
-- Next you have to enable *direnv* with
-  =direnv allow=
-
-#+begin_src emacs-lisp
-
-  (use-package direnv
-    :config
-    (direnv-mode))
+  (use-package breadcrumb
+    :hook (prog-mode . breadcrumb-mode))
 
 #+end_src
 
-** Completion (Company)
+
+** Completion (Corfu)
+
+Replaced =company= + =company-box= with =corfu= + =cape=. Corfu is a modern,
+lightweight in-buffer completion popup that uses Emacs's standard
+=completion-at-point-functions= (CAPF) API — the same one Eglot writes to.
+No bridging layer needed. =cape= adds extra completion sources (file paths,
+keywords, etc.) as standard CAPF functions.
 
 #+begin_src emacs-lisp
 
-  (use-package company
-    :hook (prog-mode . company-mode)
-    :bind (:map company-active-map
-           ("<tab>" . company-complete-selection)
-           ("C-n" . company-select-next)
-           ("C-p" . company-select-previous))
+  (use-package corfu
     :custom
-    (company-minimum-prefix-length 1)
-    (company-idle-delay 0.1))  ; Slightly higher for better performance
+    (corfu-auto t)            ; Enable auto completion
+    (corfu-auto-delay 0.1)    ; Slight delay before popup
+    (corfu-auto-prefix 1)     ; Show after 1 character
+    (corfu-cycle t)           ; Wrap around candidates
+    (corfu-quit-no-match t)   ; Auto-quit when no match
+    :bind (:map corfu-map
+           ("<tab>" . corfu-complete)
+           ("C-n"   . corfu-next)
+           ("C-p"   . corfu-previous))
+    :init
+    (global-corfu-mode 1))
 
-  (use-package company-box
-    :hook (company-mode . company-box-mode))
+  ;; Cape: extra completion-at-point sources
+  (use-package cape
+    :init
+    (add-to-list 'completion-at-point-functions #'cape-file)
+    (add-to-list 'completion-at-point-functions #'cape-keyword))
 
 #+end_src
 
@@ -723,16 +809,14 @@
       "h" #'dired-up-directory
       "l" #'dired-find-file))
 
-  (use-package all-the-icons-dired
-    :hook (dired-mode . all-the-icons-dired-mode)
-    :custom
-    (all-the-icons-dired-monochrome nil))
+  (use-package nerd-icons-dired
+    :hook (dired-mode . nerd-icons-dired-mode))
 
   (use-package dired-hide-dotfiles
     :hook (dired-mode . dired-hide-dotfiles-mode)
     :config
     (evil-collection-define-key 'normal 'dired-mode-map
-        "H" 'dired-hide-dotfiles-mode))
+      "H" 'dired-hide-dotfiles-mode))
 
 #+end_src
 
@@ -761,7 +845,7 @@
   (defun sp-wrap-backtick ()
     "Wrap region or symbol in backticks."
     (interactive)
-    (sp-wrap-with-pair "`"))  
+    (sp-wrap-with-pair "`"))
 
 #+end_src
 
@@ -776,8 +860,9 @@
     :commands vterm
     :config
     (setq vterm-max-scrollback 10000
-            vterm-shell "/bin/bash"))
-   (use-package multi-vterm
+          vterm-shell "/bin/bash"))
+
+  (use-package multi-vterm
     :ensure t
     :commands (multi-vterm multi-vterm-project))
 
