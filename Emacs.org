@@ -28,6 +28,7 @@
 - [[#keybindings-and-evil-mode][Keybindings and Evil Mode]]
   - [[#evil-mode][Evil Mode]]
   - [[#general-leader-keys][General (Leader Keys)]]
+  - [[#ace-window][Ace-window]]
   - [[#hydra][Hydra]]
 - [[#org-mode-configuration][Org Mode Configuration]]
   - [[#org-mode-setup-functions][Org Mode Setup Functions]]
@@ -43,6 +44,7 @@
   - [[#version-control][Version Control]]
   - [[#language-server-eglot][Language Server (Eglot)]]
   - [[#breadcrumbs][Breadcrumbs]]
+  - [[#github-copilot][GitHub Copilot]]
   - [[#completion-corfu][Completion (Corfu)]]
   - [[#commenting][Commenting]]
   - [[#file-management][File management]]
@@ -54,12 +56,17 @@
 * Startup and Basic Settings
 
 #+begin_src emacs-lisp
+
   (setq inhibit-startup-message t)
   (setq native-comp-async-report-warnings-errors nil)
+
+  (repeat-mode 1)
+  (winner-mode 1)
 
   ;; Move customization variables to a separate file and load it
   (setq custom-file (locate-user-emacs-file "custom-vars.el"))
   (load custom-file 'noerror 'nomessage)
+
 #+end_src
 
 ** Backup & Autosave management
@@ -77,6 +84,9 @@
   ;; Auto-saves (# files)
   (setq auto-save-file-name-transforms
         '((".*" "~/.emacs.d.backup/auto-saves/" t)))
+
+  ;; Disable lock file creation
+  (setq create-lockfiles nil)
 #+end_src
 
 ** System binaries
@@ -218,6 +228,7 @@ eglot, etc.) with zero extra glue code.
 
   (use-package vertico
     :init
+    (setq vertico-preselect 'prompt)
     (vertico-mode 1)
     :custom
     (vertico-cycle t))          ; Wrap around at top/bottom
@@ -450,6 +461,15 @@ for the minibuffer and the buffer itself.
       "s\"" '(sp-wrap-double-quote :which-key "double quotes \"\"")
       "s'" '(sp-wrap-single-quote :which-key "single quotes ''")
       "s`" '(sp-wrap-backtick :which-key "backticks ``")))
+
+#+end_src
+
+** Ace-window
+
+#+begin_src emacs-lisp
+
+  (global-set-key (kbd "M-o") 'ace-window)
+  (setq aw-keys '(?a ?s ?d ?f ?g ?h ?j ?k ?l)) 
 
 #+end_src
 
@@ -701,6 +721,19 @@ add =envrc= back later.
 
 #+end_src
 
+*** Markdown
+
+#+begin_src emacs-lisp
+
+  (use-package markdown-mode
+    :ensure t
+    :mode (("README\\.md\\'" . gfm-mode)   ; GitHub-flavored for READMEs
+           ("\\.md\\'"       . markdown-mode)) ; regular markdown for everything else
+    :bind (:map markdown-mode-map
+           ("C-c C-e" . markdown-do)))
+
+#+end_src
+
 *** Adding More Languages
 
 To add any other language (C++, C#, Kotlin, Go, Ruby, etc.) the pattern is
@@ -749,6 +782,20 @@ installs unless you need it.
 
 #+end_src
 
+** GitHub Copilot
+
+#+begin_src emacs-lisp
+(use-package copilot
+  :ensure t
+  :hook (prog-mode . copilot-mode)
+  :bind (:map copilot-completion-map
+              ("<tab>" . copilot-accept-completion)
+              ("TAB" . copilot-accept-completion)
+              ("C-<tab>" . copilot-accept-completion-by-word)
+              ("C-TAB" . copilot-accept-completion-by-word)
+              ("C-n" . copilot-next-completion)
+              ("C-p" . copilot-previous-completion)))
+#+end_src
 
 ** Completion (Corfu)
 
@@ -758,29 +805,29 @@ lightweight in-buffer completion popup that uses Emacs's standard
 No bridging layer needed. =cape= adds extra completion sources (file paths,
 keywords, etc.) as standard CAPF functions.
 
-#+begin_src emacs-lisp
+# #+begin_src emacs-lisp
 
-  (use-package corfu
-    :custom
-    (corfu-auto t)            ; Enable auto completion
-    (corfu-auto-delay 0.1)    ; Slight delay before popup
-    (corfu-auto-prefix 1)     ; Show after 1 character
-    (corfu-cycle t)           ; Wrap around candidates
-    (corfu-quit-no-match t)   ; Auto-quit when no match
-    :bind (:map corfu-map
-           ("<tab>" . corfu-complete)
-           ("C-n"   . corfu-next)
-           ("C-p"   . corfu-previous))
-    :init
-    (global-corfu-mode 1))
+#   (use-package corfu
+#     :custom
+#     (corfu-auto t)            ; Enable auto completion
+#     (corfu-auto-delay 0.1)    ; Slight delay before popup
+#     (corfu-auto-prefix 1)     ; Show after 1 character
+#     (corfu-cycle t)           ; Wrap around candidates
+#     (corfu-quit-no-match t)   ; Auto-quit when no match
+#     :bind (:map corfu-map
+#            ("<tab>" . corfu-complete)
+#            ("C-n"   . corfu-next)
+#            ("C-p"   . corfu-previous))
+#     :init
+#     (global-corfu-mode 1))
 
-  ;; Cape: extra completion-at-point sources
-  (use-package cape
-    :init
-    (add-to-list 'completion-at-point-functions #'cape-file)
-    (add-to-list 'completion-at-point-functions #'cape-keyword))
+#   ;; Cape: extra completion-at-point sources
+#   (use-package cape
+#     :init
+#     (add-to-list 'completion-at-point-functions #'cape-file)
+#     (add-to-list 'completion-at-point-functions #'cape-keyword))
 
-#+end_src
+# #+end_src
 
 ** Commenting
 
